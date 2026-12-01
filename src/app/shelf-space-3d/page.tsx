@@ -293,6 +293,35 @@ export default function ShelfSpace3D() {
         }
     }
 
+    async function updateItemOnServer(item: Item) {
+        let message = "The item couldn't be saved.";
+
+        try {
+            const response = await fetch(
+                `/api/items/${encodeURIComponent(item.id)}`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(item),
+                }
+            );
+
+            if (response.ok) return;
+
+            const body = await response.json().catch(() => null);
+
+            if (typeof body?.error === "string" && body.error.trim()) {
+                message = body.error;
+            }
+        } catch (error) {
+            console.error("Failed to update item:", error);
+        }
+
+        await showErrorAndReload(message);
+    }
+
     function saveItem(details: ItemDetails): string | null {
         const destination = data.shelves.find((entry) => entry.id === details.shelfId);
         if (!details.name.trim()) return "Enter an item name. Spaces alone don't count.";
@@ -322,10 +351,12 @@ export default function ShelfSpace3D() {
         setRoomId(destination.roomId);
         setShelfId(destination.id);
 
-        if (!selectedItem) {
+         if (selectedItem) {
+            void updateItemOnServer(savedItem);
+        } else {
             setFormNumber((number) => number + 1);
             void saveItemToServer(savedItem);
-        }
+        }        
 
         return null;
     }
