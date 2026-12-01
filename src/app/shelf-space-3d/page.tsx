@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import ItemForm from "@/components/shelf-space/ItemForm";
 import { createExampleData, saveOrganizer } from "@/lib/shelfspace-data";
-import type { ItemDetails, OrganizerData, Shelf } from "@/lib/shelfspace-types";
+import type { Item, ItemDetails, OrganizerData, Shelf } from "@/lib/shelfspace-types";
 import "./organizer.css";
 
 
@@ -174,6 +174,50 @@ export default function ShelfSpace3D() {
         setShelfName("");
     }
 
+    async function saveItemToServer(item: Item) {
+        let message = "The item couldn't be saved.";
+
+        try {
+            const response = await fetch("/api/items", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(item),
+            });
+
+            if (response.ok) return;
+
+            const body = await response.json().catch(() => null);
+
+            if (typeof body?.error === "string" && body.error.trim()) {
+                message = body.error;
+            }
+        } catch (error) {
+            console.error("Failed to save item:", error);
+        }
+
+        setError(message);
+
+        // Reload so the screen matches what is actually in the database.
+        try {
+            const response = await fetch("/api/organizer", {
+                cache: "no-store",
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to reload organizer: ${response.status}`);
+            }
+
+            const refreshed: OrganizerData = await response.json();
+            setData(refreshed);
+        } catch (error) {
+            console.error("Failed to reload organizer:", error);
+            setStorageError(
+                "Couldn't reload the collection. Refresh the page to check what was saved."
+            );
+        }
+    }
 
     function saveItem(details: ItemDetails): string | null {
         const destination = data.shelves.find((entry) => entry.id === details.shelfId);
@@ -189,12 +233,13 @@ export default function ShelfSpace3D() {
             item.shelfId === details.shelfId && item.level === details.level && item.slot === details.slot);
         if (occupied) return "That position is occupied. Choose an open position.";
 
-        const savedItem = {
+        const savedItem: Item = {
             ...details,
             id: selectedItem?.id ?? crypto.randomUUID(),
             name: details.name.trim(),
             description: details.description.trim(),
         };
+
         const items = selectedItem
             ? data.items.map((item) => item.id === selectedItem.id ? savedItem : item)
             : [...data.items, savedItem];
@@ -202,7 +247,12 @@ export default function ShelfSpace3D() {
         updateData({ ...data, items }, `${savedItem.name} ${selectedItem ? "updated" : "added"}.`);
         setRoomId(destination.roomId);
         setShelfId(destination.id);
-        if (!selectedItem) setFormNumber((number) => number + 1);
+
+        if (!selectedItem) {
+            setFormNumber((number) => number + 1);
+            void saveItemToServer(savedItem);
+        }
+
         return null;
     }
 
