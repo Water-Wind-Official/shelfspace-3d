@@ -137,6 +137,77 @@ export default function ShelfSpace3D() {
         }
     }
 
+    async function showErrorAndReload(message: string) {
+        setError(message);
+
+        try {
+            const response = await fetch("/api/organizer", {
+                cache: "no-store",
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to reload organizer: ${response.status}`);
+            }
+
+            const refreshed: OrganizerData = await response.json();
+            setData(refreshed);
+        } catch (error) {
+            console.error("Failed to reload organizer:", error);
+            setStorageError(
+                "Couldn't reload the collection. Refresh the page to check what was saved."
+            );
+        }
+    }
+
+    async function saveRoomToServer(
+        room: OrganizerData["rooms"][number]
+    ) {
+        let message = "The room couldn't be saved.";
+
+        try {
+            const response = await fetch("/api/rooms", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(room),
+            });
+
+            if (response.ok) return;
+
+            const body = await response.json().catch(() => null);
+
+            if (typeof body?.error === "string" && body.error.trim()) {
+                message = body.error;
+            }
+        } catch (error) {
+            console.error("Failed to save room:", error);
+        }
+
+        await showErrorAndReload(message);
+    }
+
+    async function saveShelfToServer(shelf: Shelf) {
+        let message = "The shelf couldn't be saved.";
+
+        try {
+            const response = await fetch("/api/shelves", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(shelf),
+            });
+
+            if (response.ok) return;
+
+            const body = await response.json().catch(() => null);
+
+            if (typeof body?.error === "string" && body.error.trim()) {
+                message = body.error;
+            }
+        } catch (error) {
+            console.error("Failed to save shelf:", error);
+        }
+
+        await showErrorAndReload(message);
+    }
 
     function addRoom(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -148,6 +219,7 @@ export default function ShelfSpace3D() {
 
         const newRoom = { id: crypto.randomUUID(), name };
         updateData({ ...data, rooms: [...data.rooms, newRoom] }, `Created ${name}. Add a shelf next.`);
+        void saveRoomToServer(newRoom);
         setRoomId(newRoom.id);
         setShelfId("");
         setSelectedItemId(null);
@@ -169,6 +241,8 @@ export default function ShelfSpace3D() {
 
         const newShelf: Shelf = { id: crypto.randomUUID(), roomId, name, levels, slots };
         updateData({ ...data, shelves: [...data.shelves, newShelf] }, `Created ${name}.`);
+        void saveShelfToServer(newShelf);
+
         setShelfId(newShelf.id);
         setSelectedItemId(null);
         setShelfName("");
@@ -360,7 +434,7 @@ export default function ShelfSpace3D() {
                         <p className="ss-subtitle">A place for everything. See where it belongs.</p>
                     </div>
                     <div className="ss-header-links">
-                        <span className="ss-badge">Saved in this browser</span>
+                        <span className="ss-badge">Saved in the Database</span>
                         <Link href="/" className="ss-home-link">Back to home</Link>
                     </div>
                 </header>
@@ -513,7 +587,7 @@ export default function ShelfSpace3D() {
                     </aside>
                 </div>
 
-                <footer className="ss-footer">Working team template · Changes are saved on this device and browser.</footer>
+                <footer className="ss-footer">Working team template · Collection data is loaded from a Cloudflare D1 database.</footer>
             </div>
         </main>
     );
