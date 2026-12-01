@@ -256,10 +256,59 @@ export default function ShelfSpace3D() {
         return null;
     }
 
+    async function deleteItemFromServer(id: string) {
+        let message = "The item couldn't be removed.";
+
+        try {
+            const response = await fetch(
+                `/api/items/${encodeURIComponent(id)}`,
+                { method: "DELETE" }
+            );
+
+            if (response.ok) return;
+
+            const body = await response.json().catch(() => null);
+
+            if (typeof body?.error === "string" && body.error.trim()) {
+                message = body.error;
+            }
+        } catch (error) {
+            console.error("Failed to remove item:", error);
+        }
+
+        setError(message);
+
+        // Reload after a failure so the screen matches the database.
+        try {
+            const response = await fetch("/api/organizer", {
+                cache: "no-store",
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to reload organizer: ${response.status}`);
+            }
+
+            const refreshed: OrganizerData = await response.json();
+            setData(refreshed);
+        } catch (error) {
+            console.error("Failed to reload organizer:", error);
+            setStorageError(
+                "Couldn't reload the collection. Refresh the page to check what was saved."
+            );
+        }
+    }
 
     function removeItem(id: string) {
-        updateData({ ...data, items: data.items.filter((item) => item.id !== id) }, "Item removed.");
-        if (selectedItemId === id) setSelectedItemId(null);
+        updateData(
+            { ...data, items: data.items.filter((item) => item.id !== id) },
+            "Item removed."
+        );
+
+        if (selectedItemId === id) {
+            setSelectedItemId(null);
+        }
+
+        void deleteItemFromServer(id);
     }
 
     function removeShelf() {
